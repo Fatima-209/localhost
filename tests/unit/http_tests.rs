@@ -84,7 +84,8 @@ fn parses_chunked_body() {
 
 #[test]
 fn incomplete_chunked_body_waits() {
-    let raw = b"POST /upload HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhel";
+    let raw =
+        b"POST /upload HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhel";
     assert!(matches!(try_parse(raw, 1024), Err(None)));
 }
 
@@ -146,19 +147,34 @@ fn oversized_headers_are_rejected() {
 #[test]
 fn parses_cookie_header_with_multiple_pairs() {
     let pairs = parse_cookie_header("session_id=abc123; theme=dark");
-    assert_eq!(pairs, vec![("session_id".to_string(), "abc123".to_string()), ("theme".to_string(), "dark".to_string())]);
+    assert_eq!(
+        pairs,
+        vec![
+            ("session_id".to_string(), "abc123".to_string()),
+            ("theme".to_string(), "dark".to_string())
+        ]
+    );
 }
 
 #[test]
 fn parses_single_cookie() {
     let pairs = parse_cookie_header("session_id=abc123");
-    assert_eq!(pairs, vec![("session_id".to_string(), "abc123".to_string())]);
+    assert_eq!(
+        pairs,
+        vec![("session_id".to_string(), "abc123".to_string())]
+    );
 }
 
 #[test]
 fn with_headers_inserts_right_after_the_status_line() {
     let base = response(200, "text/plain", b"hi", &[]);
-    let out = with_headers(base, &[("Set-Cookie".to_string(), "session_id=abc; Path=/".to_string())]);
+    let out = with_headers(
+        base,
+        &[(
+            "Set-Cookie".to_string(),
+            "session_id=abc; Path=/".to_string(),
+        )],
+    );
     let text = String::from_utf8_lossy(&out);
     let mut lines = text.split("\r\n");
     assert_eq!(lines.next().unwrap(), "HTTP/1.1 200 OK");

@@ -104,7 +104,12 @@ impl Config {
     }
 
     /// Picks the server block by Host header; falls back to the first block on that port.
-    pub fn resolve<'a>(&'a self, host: IpAddr, port: u16, server_name: &str) -> Option<&'a ServerConfig> {
+    pub fn resolve<'a>(
+        &'a self,
+        host: IpAddr,
+        port: u16,
+        server_name: &str,
+    ) -> Option<&'a ServerConfig> {
         let candidates: Vec<&ServerConfig> = self
             .servers
             .iter()
@@ -162,7 +167,9 @@ pub fn parse(text: &str) -> (Config, Vec<ConfigError>) {
             Tok::Word(w, line) => {
                 errors.push(ConfigError {
                     line: *line,
-                    message: format!("unexpected top-level directive '{w}', only 'server' blocks are allowed"),
+                    message: format!(
+                        "unexpected top-level directive '{w}', only 'server' blocks are allowed"
+                    ),
                 });
                 i += 1;
             }
@@ -190,7 +197,11 @@ pub fn parse(text: &str) -> (Config, Vec<ConfigError>) {
                     let names: Vec<String> = if server.server_names.is_empty() {
                         vec![String::new()]
                     } else {
-                        server.server_names.iter().map(|n| n.to_ascii_lowercase()).collect()
+                        server
+                            .server_names
+                            .iter()
+                            .map(|n| n.to_ascii_lowercase())
+                            .collect()
                     };
                     for name in names {
                         claimed.insert((server.host, port, name), server.source_line);
@@ -205,12 +216,19 @@ pub fn parse(text: &str) -> (Config, Vec<ConfigError>) {
     (Config { servers }, errors)
 }
 
-fn find_conflict(server: &ServerConfig, claimed: &HashMap<(IpAddr, u16, String), usize>) -> Option<ConfigError> {
+fn find_conflict(
+    server: &ServerConfig,
+    claimed: &HashMap<(IpAddr, u16, String), usize>,
+) -> Option<ConfigError> {
     for &port in &server.ports {
         let names: Vec<String> = if server.server_names.is_empty() {
             vec![String::new()]
         } else {
-            server.server_names.iter().map(|n| n.to_ascii_lowercase()).collect()
+            server
+                .server_names
+                .iter()
+                .map(|n| n.to_ascii_lowercase())
+                .collect()
         };
         for name in &names {
             if let Some(&other_line) = claimed.get(&(server.host, port, name.clone())) {
@@ -369,20 +387,25 @@ fn build_server(block_line: usize, stmts: &[Stmt]) -> Result<ServerConfig, Confi
                         let Some(v) = args.first() else {
                             return err(*line, "'host' needs a value, e.g. 'host 0.0.0.0;'");
                         };
-                        host = v.parse().map_err(|_| cfg_err(*line, format!("'{v}' is not a valid IP address")))?;
+                        host = v.parse().map_err(|_| {
+                            cfg_err(*line, format!("'{v}' is not a valid IP address"))
+                        })?;
                     }
                     "listen" => {
                         let Some(v) = args.first() else {
                             return err(*line, "'listen' needs a port number, e.g. 'listen 8080;'");
                         };
-                        let port: u16 = v
-                            .parse()
-                            .map_err(|_| cfg_err(*line, format!("'{v}' is not a valid port (1-65535)")))?;
+                        let port: u16 = v.parse().map_err(|_| {
+                            cfg_err(*line, format!("'{v}' is not a valid port (1-65535)"))
+                        })?;
                         if port == 0 {
                             return err(*line, "port 0 is not a valid port to listen on");
                         }
                         if ports.contains(&port) {
-                            return err(*line, format!("port {port} is listed twice in the same server block"));
+                            return err(
+                                *line,
+                                format!("port {port} is listed twice in the same server block"),
+                            );
                         }
                         ports.push(port);
                     }
@@ -393,9 +416,9 @@ fn build_server(block_line: usize, stmts: &[Stmt]) -> Result<ServerConfig, Confi
                         let Some(v) = args.first() else {
                             return err(*line, "'client_max_body_size' needs a byte count");
                         };
-                        let size: u64 = v
-                            .parse()
-                            .map_err(|_| cfg_err(*line, format!("'{v}' is not a valid byte count")))?;
+                        let size: u64 = v.parse().map_err(|_| {
+                            cfg_err(*line, format!("'{v}' is not a valid byte count"))
+                        })?;
                         if size == 0 || size > MAX_BODY_SIZE_BOUND {
                             return err(
                                 *line,
@@ -408,42 +431,70 @@ fn build_server(block_line: usize, stmts: &[Stmt]) -> Result<ServerConfig, Confi
                     }
                     "error_page" => {
                         if args.len() != 2 {
-                            return err(*line, "'error_page' needs a status code and a file path, e.g. 'error_page 404 errors/404.html;'");
+                            return err(
+                                *line,
+                                "'error_page' needs a status code and a file path, e.g. 'error_page 404 errors/404.html;'",
+                            );
                         }
-                        let code: u16 = args[0]
-                            .parse()
-                            .map_err(|_| cfg_err(*line, format!("'{}' is not a valid status code", args[0])))?;
+                        let code: u16 = args[0].parse().map_err(|_| {
+                            cfg_err(*line, format!("'{}' is not a valid status code", args[0]))
+                        })?;
                         let path = PathBuf::from(args[1]);
                         if !path.is_file() {
-                            return err(*line, format!("error page path '{}' does not exist or is not a file", path.display()));
+                            return err(
+                                *line,
+                                format!(
+                                    "error page path '{}' does not exist or is not a file",
+                                    path.display()
+                                ),
+                            );
                         }
                         error_pages.insert(code, path);
                     }
                     "" => {}
                     other => {
-                        return err(*line, format!("unknown directive '{other}' in server block"));
+                        return err(
+                            *line,
+                            format!("unknown directive '{other}' in server block"),
+                        );
                     }
                 }
             }
             Stmt::Block(name, line, inner) => {
                 if name.starts_with("route") {
-                    let route_path = name.split_once(char::is_whitespace).map(|(_, p)| p).unwrap_or("").trim();
+                    let route_path = name
+                        .split_once(char::is_whitespace)
+                        .map(|(_, p)| p)
+                        .unwrap_or("")
+                        .trim();
                     if route_path.is_empty() || !route_path.starts_with('/') {
-                        return err(*line, "route needs a path starting with '/', e.g. 'route /uploads {'");
+                        return err(
+                            *line,
+                            "route needs a path starting with '/', e.g. 'route /uploads {'",
+                        );
                     }
                     routes.push(build_route(route_path.to_string(), *line, inner)?);
                 } else {
-                    return err(*line, format!("unknown block '{name}' in server block, expected 'route <path>'"));
+                    return err(
+                        *line,
+                        format!("unknown block '{name}' in server block, expected 'route <path>'"),
+                    );
                 }
             }
         }
     }
 
     if ports.is_empty() {
-        return err(block_line, "server block has no 'listen' directive, needs at least one port");
+        return err(
+            block_line,
+            "server block has no 'listen' directive, needs at least one port",
+        );
     }
     if routes.is_empty() {
-        return err(block_line, "server block has no routes, add at least a 'route /' block");
+        return err(
+            block_line,
+            "server block has no routes, add at least a 'route /' block",
+        );
     }
 
     Ok(ServerConfig {
@@ -457,7 +508,11 @@ fn build_server(block_line: usize, stmts: &[Stmt]) -> Result<ServerConfig, Confi
     })
 }
 
-fn build_route(path: String, block_line: usize, stmts: &[Stmt]) -> Result<RouteConfig, ConfigError> {
+fn build_route(
+    path: String,
+    block_line: usize,
+    stmts: &[Stmt],
+) -> Result<RouteConfig, ConfigError> {
     let mut methods = Vec::new();
     let mut root = None;
     let mut index = None;
@@ -471,7 +526,10 @@ fn build_route(path: String, block_line: usize, stmts: &[Stmt]) -> Result<RouteC
                 Stmt::Block(n, l, _) => (n.clone(), *l),
                 _ => unreachable!(),
             };
-            return err(line, format!("unexpected nested block '{name}' inside a route"));
+            return err(
+                line,
+                format!("unexpected nested block '{name}' inside a route"),
+            );
         };
         let mut parts = text.split_whitespace();
         let key = parts.next().unwrap_or("");
@@ -479,9 +537,12 @@ fn build_route(path: String, block_line: usize, stmts: &[Stmt]) -> Result<RouteC
         match key {
             "methods" => {
                 for a in &args {
-                    let m: Method = a
-                        .parse()
-                        .map_err(|_| cfg_err(*line, format!("'{a}' is not a supported method (use GET, POST or DELETE)")))?;
+                    let m: Method = a.parse().map_err(|_| {
+                        cfg_err(
+                            *line,
+                            format!("'{a}' is not a supported method (use GET, POST or DELETE)"),
+                        )
+                    })?;
                     if !methods.contains(&m) {
                         methods.push(m);
                     }
@@ -493,7 +554,13 @@ fn build_route(path: String, block_line: usize, stmts: &[Stmt]) -> Result<RouteC
                 };
                 let p = PathBuf::from(v);
                 if !p.is_dir() {
-                    return err(*line, format!("root path '{}' does not exist or is not a directory", p.display()));
+                    return err(
+                        *line,
+                        format!(
+                            "root path '{}' does not exist or is not a directory",
+                            p.display()
+                        ),
+                    );
                 }
                 root = Some(p);
             }
@@ -506,21 +573,39 @@ fn build_route(path: String, block_line: usize, stmts: &[Stmt]) -> Result<RouteC
             "redirect" => match args.len() {
                 1 => redirect = Some((302, args[0].to_string())),
                 2 => {
-                    let code: u16 = args[0]
-                        .parse()
-                        .map_err(|_| cfg_err(*line, format!("'{}' is not a valid redirect status code", args[0])))?;
+                    let code: u16 = args[0].parse().map_err(|_| {
+                        cfg_err(
+                            *line,
+                            format!("'{}' is not a valid redirect status code", args[0]),
+                        )
+                    })?;
                     redirect = Some((code, args[1].to_string()));
                 }
-                _ => return err(*line, "'redirect' needs a target, and optionally a status code, e.g. 'redirect 301 /new;'"),
+                _ => {
+                    return err(
+                        *line,
+                        "'redirect' needs a target, and optionally a status code, e.g. 'redirect 301 /new;'",
+                    );
+                }
             },
             "cgi" => {
                 if args.len() != 2 {
-                    return err(*line, "'cgi' needs an extension and an interpreter path, e.g. 'cgi .py /usr/bin/python3;'");
+                    return err(
+                        *line,
+                        "'cgi' needs an extension and an interpreter path, e.g. 'cgi .py /usr/bin/python3;'",
+                    );
                 }
-                let ext = if args[0].starts_with('.') { args[0].to_string() } else { format!(".{}", args[0]) };
+                let ext = if args[0].starts_with('.') {
+                    args[0].to_string()
+                } else {
+                    format!(".{}", args[0])
+                };
                 let interpreter = PathBuf::from(args[1]);
                 if !interpreter.is_file() {
-                    return err(*line, format!("cgi interpreter '{}' does not exist", interpreter.display()));
+                    return err(
+                        *line,
+                        format!("cgi interpreter '{}' does not exist", interpreter.display()),
+                    );
                 }
                 cgi.insert(ext, interpreter);
             }
@@ -543,7 +628,10 @@ fn build_route(path: String, block_line: usize, stmts: &[Stmt]) -> Result<RouteC
         methods.push(Method::Get);
     }
     if redirect.is_none() && root.is_none() {
-        return err(block_line, format!("route '{path}' needs either a 'root' or a 'redirect'"));
+        return err(
+            block_line,
+            format!("route '{path}' needs either a 'root' or a 'redirect'"),
+        );
     }
 
     Ok(RouteConfig {
@@ -558,11 +646,17 @@ fn build_route(path: String, block_line: usize, stmts: &[Stmt]) -> Result<RouteC
 }
 
 fn err<T>(line: usize, message: impl Into<String>) -> Result<T, ConfigError> {
-    Err(ConfigError { line, message: message.into() })
+    Err(ConfigError {
+        line,
+        message: message.into(),
+    })
 }
 
 fn cfg_err(line: usize, message: impl Into<String>) -> ConfigError {
-    ConfigError { line, message: message.into() }
+    ConfigError {
+        line,
+        message: message.into(),
+    }
 }
 
 #[cfg(test)]

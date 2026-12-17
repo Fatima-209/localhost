@@ -19,7 +19,9 @@ pub struct SessionStore {
 
 impl SessionStore {
     pub fn new() -> Self {
-        SessionStore { sessions: HashMap::new() }
+        SessionStore {
+            sessions: HashMap::new(),
+        }
     }
 
     /// Finds the session for this cookie id, or creates a new one.
@@ -34,14 +36,21 @@ impl SessionStore {
             return (id.to_string(), session.hits, false);
         }
         let id = generate_session_id();
-        self.sessions.insert(id.clone(), Session { hits: 1, last_seen: now });
+        self.sessions.insert(
+            id.clone(),
+            Session {
+                hits: 1,
+                last_seen: now,
+            },
+        );
         (id, 1, true)
     }
 
     /// Forgets old sessions. Called every loop turn.
     pub fn prune(&mut self, ttl: Duration) {
         let now = Instant::now();
-        self.sessions.retain(|_, s| now.duration_since(s.last_seen) < ttl);
+        self.sessions
+            .retain(|_, s| now.duration_since(s.last_seen) < ttl);
     }
 }
 
@@ -49,11 +58,15 @@ impl SessionStore {
 fn generate_session_id() -> String {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
 
-    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0);
     let count = COUNTER.fetch_add(1, Ordering::Relaxed);
     let pid = std::process::id() as u64;
 
-    let mut x = nanos ^ count.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ pid.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    let mut x =
+        nanos ^ count.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ pid.wrapping_mul(0xBF58_476D_1CE4_E5B9);
     x ^= x >> 33;
     x = x.wrapping_mul(0xFF51_AFD7_ED55_8CCD);
     x ^= x >> 33;

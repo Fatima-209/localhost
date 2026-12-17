@@ -13,10 +13,10 @@ pub struct Ready {
 
 #[cfg(target_os = "linux")]
 pub use linux::Poller;
-#[cfg(windows)]
-pub use windows::Poller;
 #[cfg(not(any(target_os = "linux", windows)))]
 pub use unsupported::Poller;
+#[cfg(windows)]
+pub use windows::Poller;
 
 #[cfg(target_os = "linux")]
 mod linux {
@@ -38,7 +38,12 @@ mod linux {
             }
             let poller = Poller { epfd };
             for (i, l) in listeners.iter().enumerate() {
-                poller.ctl(libc::EPOLL_CTL_ADD, l.as_raw_fd(), LISTENER_TAG | i as u64, libc::EPOLLIN as u32)?;
+                poller.ctl(
+                    libc::EPOLL_CTL_ADD,
+                    l.as_raw_fd(),
+                    LISTENER_TAG | i as u64,
+                    libc::EPOLLIN as u32,
+                )?;
             }
             Ok(poller)
         }
@@ -53,11 +58,25 @@ mod linux {
             }
         }
 
-        pub fn add_client(&mut self, key: usize, stream: &std::net::TcpStream) -> std::io::Result<()> {
-            self.ctl(libc::EPOLL_CTL_ADD, stream.as_raw_fd(), key as u64, libc::EPOLLIN as u32)
+        pub fn add_client(
+            &mut self,
+            key: usize,
+            stream: &std::net::TcpStream,
+        ) -> std::io::Result<()> {
+            self.ctl(
+                libc::EPOLL_CTL_ADD,
+                stream.as_raw_fd(),
+                key as u64,
+                libc::EPOLLIN as u32,
+            )
         }
 
-        pub fn set_phase(&mut self, key: usize, stream: &std::net::TcpStream, phase: Phase) -> std::io::Result<()> {
+        pub fn set_phase(
+            &mut self,
+            key: usize,
+            stream: &std::net::TcpStream,
+            phase: Phase,
+        ) -> std::io::Result<()> {
             let events = match phase {
                 Phase::Reading => libc::EPOLLIN,
                 Phase::Writing => libc::EPOLLOUT,
@@ -73,10 +92,16 @@ mod linux {
             }
         }
 
-        pub fn remove_client(&mut self, _key: usize, stream: &std::net::TcpStream) -> std::io::Result<()> {
+        pub fn remove_client(
+            &mut self,
+            _key: usize,
+            stream: &std::net::TcpStream,
+        ) -> std::io::Result<()> {
             // Old kernels need a non-null pointer here.
             let mut ev = libc::epoll_event { events: 0, u64: 0 };
-            let r = unsafe { libc::epoll_ctl(self.epfd, libc::EPOLL_CTL_DEL, stream.as_raw_fd(), &mut ev) };
+            let r = unsafe {
+                libc::epoll_ctl(self.epfd, libc::EPOLL_CTL_DEL, stream.as_raw_fd(), &mut ev)
+            };
             if r < 0 {
                 let e = std::io::Error::last_os_error();
                 // Already gone (client closed first): fine.
@@ -96,15 +121,28 @@ mod linux {
         ) -> std::io::Result<Ready> {
             let mut events: [libc::epoll_event; 256] = unsafe { std::mem::zeroed() };
             let timeout_ms = timeout.as_millis().min(i32::MAX as u128) as i32;
-            let n = unsafe { libc::epoll_wait(self.epfd, events.as_mut_ptr(), events.len() as i32, timeout_ms) };
+            let n = unsafe {
+                libc::epoll_wait(
+                    self.epfd,
+                    events.as_mut_ptr(),
+                    events.len() as i32,
+                    timeout_ms,
+                )
+            };
             if n < 0 {
                 let e = std::io::Error::last_os_error();
                 if e.kind() == std::io::ErrorKind::Interrupted {
-                    return Ok(Ready { accepts: Vec::new(), clients: Vec::new() });
+                    return Ok(Ready {
+                        accepts: Vec::new(),
+                        clients: Vec::new(),
+                    });
                 }
                 return Err(e);
             }
-            let mut ready = Ready { accepts: Vec::new(), clients: Vec::new() };
+            let mut ready = Ready {
+                accepts: Vec::new(),
+                clients: Vec::new(),
+            };
             for ev in &events[..n as usize] {
                 let data = ev.u64;
                 if data & LISTENER_TAG != 0 {
@@ -144,7 +182,13 @@ mod windows {
     }
     #[link(name = "Ws2_32")]
     unsafe extern "system" {
-        fn select(nfds: i32, readfds: *mut FdSet, writefds: *mut FdSet, exceptfds: *mut FdSet, timeout: *const TimeVal) -> i32;
+        fn select(
+            nfds: i32,
+            readfds: *mut FdSet,
+            writefds: *mut FdSet,
+            exceptfds: *mut FdSet,
+            timeout: *const TimeVal,
+        ) -> i32;
     }
 
     pub struct Poller;
@@ -154,25 +198,48 @@ mod windows {
             Ok(Poller)
         }
 
-        pub fn add_client(&mut self, _key: usize, _stream: &std::net::TcpStream) -> std::io::Result<()> {
+        pub fn add_client(
+            &mut self,
+            _key: usize,
+            _stream: &std::net::TcpStream,
+        ) -> std::io::Result<()> {
             Ok(())
         }
 
-        pub fn set_phase(&mut self, _key: usize, _stream: &std::net::TcpStream, _phase: Phase) -> std::io::Result<()> {
+        pub fn set_phase(
+            &mut self,
+            _key: usize,
+            _stream: &std::net::TcpStream,
+            _phase: Phase,
+        ) -> std::io::Result<()> {
             Ok(())
         }
 
-        pub fn remove_client(&mut self, _key: usize, _stream: &std::net::TcpStream) -> std::io::Result<()> {
+        pub fn remove_client(
+            &mut self,
+            _key: usize,
+            _stream: &std::net::TcpStream,
+        ) -> std::io::Result<()> {
             Ok(())
         }
 
-        pub fn wait(&mut self, listeners: &[TcpListener], clients: &HashMap<usize, Client>, timeout: Duration) -> std::io::Result<Ready> {
+        pub fn wait(
+            &mut self,
+            listeners: &[TcpListener],
+            clients: &HashMap<usize, Client>,
+            timeout: Duration,
+        ) -> std::io::Result<Ready> {
             fn empty() -> FdSet {
-                FdSet { count: 0, sockets: [0; 64] }
+                FdSet {
+                    count: 0,
+                    sockets: [0; 64],
+                }
             }
             fn add(set: &mut FdSet, sock: usize) -> std::io::Result<()> {
                 if set.count as usize >= set.sockets.len() {
-                    return Err(std::io::Error::other("select FD_SETSIZE reached (64 sockets)"));
+                    return Err(std::io::Error::other(
+                        "select FD_SETSIZE reached (64 sockets)",
+                    ));
                 }
                 set.sockets[set.count as usize] = sock;
                 set.count += 1;
@@ -197,15 +264,25 @@ mod windows {
             if reads.count == 0 && writes.count == 0 {
                 // select fails with nothing to watch; just wait out the timeout.
                 std::thread::sleep(timeout);
-                return Ok(Ready { accepts: Vec::new(), clients: Vec::new() });
+                return Ok(Ready {
+                    accepts: Vec::new(),
+                    clients: Vec::new(),
+                });
             }
-            let tv = TimeVal { sec: timeout.as_secs() as i32, usec: timeout.subsec_micros() as i32 };
+            let tv = TimeVal {
+                sec: timeout.as_secs() as i32,
+                usec: timeout.subsec_micros() as i32,
+            };
             let n = unsafe { select(0, &mut reads, &mut writes, std::ptr::null_mut(), &tv) };
             if n == -1 {
                 return Err(std::io::Error::last_os_error());
             }
-            let is_ready = |set: &FdSet, socket: usize| set.sockets[..set.count as usize].contains(&socket);
-            let mut ready = Ready { accepts: Vec::new(), clients: Vec::new() };
+            let is_ready =
+                |set: &FdSet, socket: usize| set.sockets[..set.count as usize].contains(&socket);
+            let mut ready = Ready {
+                accepts: Vec::new(),
+                clients: Vec::new(),
+            };
             for (i, l) in listeners.iter().enumerate() {
                 if is_ready(&reads, l.as_raw_socket() as usize) {
                     ready.accepts.push(i);
@@ -236,17 +313,38 @@ mod unsupported {
                 "this server implements readiness waits for Linux (epoll) and Windows (select) only",
             ))
         }
-        pub fn add_client(&mut self, _key: usize, _stream: &std::net::TcpStream) -> std::io::Result<()> {
+        pub fn add_client(
+            &mut self,
+            _key: usize,
+            _stream: &std::net::TcpStream,
+        ) -> std::io::Result<()> {
             Ok(())
         }
-        pub fn set_phase(&mut self, _key: usize, _stream: &std::net::TcpStream, _phase: Phase) -> std::io::Result<()> {
+        pub fn set_phase(
+            &mut self,
+            _key: usize,
+            _stream: &std::net::TcpStream,
+            _phase: Phase,
+        ) -> std::io::Result<()> {
             Ok(())
         }
-        pub fn remove_client(&mut self, _key: usize, _stream: &std::net::TcpStream) -> std::io::Result<()> {
+        pub fn remove_client(
+            &mut self,
+            _key: usize,
+            _stream: &std::net::TcpStream,
+        ) -> std::io::Result<()> {
             Ok(())
         }
-        pub fn wait(&mut self, _listeners: &[TcpListener], _clients: &HashMap<usize, Client>, _timeout: Duration) -> std::io::Result<Ready> {
-            Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "unsupported platform"))
+        pub fn wait(
+            &mut self,
+            _listeners: &[TcpListener],
+            _clients: &HashMap<usize, Client>,
+            _timeout: Duration,
+        ) -> std::io::Result<Ready> {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::Unsupported,
+                "unsupported platform",
+            ))
         }
     }
 }

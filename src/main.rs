@@ -5,7 +5,9 @@ mod server;
 mod session;
 
 fn main() {
-    let path = std::env::args().nth(1).unwrap_or_else(|| "config.conf".to_string());
+    let path = std::env::args()
+        .nth(1)
+        .unwrap_or_else(|| "config.conf".to_string());
     let (cfg, errors) = match config::load(std::path::Path::new(&path)) {
         Ok(v) => v,
         Err(e) => {

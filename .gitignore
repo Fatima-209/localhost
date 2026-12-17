@@ -1,10 +1,14 @@
-# Build output - large, machine-specific, and (as found during a repo
-# audit) the debug binaries embed the local build machine's absolute file
-# paths, which has no reason to be public.
+# Build output - large, machine-specific, and the debug binaries embed the
+# build machine's absolute file paths.
 /target
 
 # Claude Code's own workspace configuration - not part of the project.
 .claude/
+
+# Files uploaded to the running server while testing. Only the sample file
+# that ships with the project is kept.
+/www/uploads/*
+!/www/uploads/sample.txt
 
 # Common OS/editor noise
 .DS_Store

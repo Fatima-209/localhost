@@ -27,7 +27,11 @@ impl Head {
     }
 
     pub fn host(&self) -> &str {
-        self.header("Host").unwrap_or("").split(':').next().unwrap_or("")
+        self.header("Host")
+            .unwrap_or("")
+            .split(':')
+            .next()
+            .unwrap_or("")
     }
 
     pub fn is_chunked(&self) -> bool {
@@ -42,7 +46,6 @@ impl Head {
             None => Ok(0),
         }
     }
-
 }
 
 pub struct Request {
@@ -93,7 +96,8 @@ pub fn parse_head(buf: &[u8]) -> HeadOutcome {
         return HeadOutcome::Invalid;
     };
     let mut parts = request_line.split(' ');
-    let (Some(method), Some(target), Some(version)) = (parts.next(), parts.next(), parts.next()) else {
+    let (Some(method), Some(target), Some(version)) = (parts.next(), parts.next(), parts.next())
+    else {
         return HeadOutcome::Invalid;
     };
     if parts.next().is_some() || !version.starts_with("HTTP/1.") {
@@ -119,7 +123,10 @@ pub fn parse_head(buf: &[u8]) -> HeadOutcome {
     }
 
     let path = target.split('?').next().unwrap_or("/").to_string();
-    let query = target.split_once('?').map(|(_, q)| q.to_string()).unwrap_or_default();
+    let query = target
+        .split_once('?')
+        .map(|(_, q)| q.to_string())
+        .unwrap_or_default();
 
     HeadOutcome::Parsed(Head {
         method: method.to_string(),
@@ -152,7 +159,10 @@ pub fn read_body(buf: &[u8], head: &Head, max_body: u64) -> BodyOutcome {
             ChunkedOutcome::Incomplete => BodyOutcome::Incomplete,
             ChunkedOutcome::TooLarge => BodyOutcome::TooLarge,
             ChunkedOutcome::Invalid => BodyOutcome::Invalid,
-            ChunkedOutcome::Done { body, used } => BodyOutcome::Done { body, consumed: body_start + used },
+            ChunkedOutcome::Done { body, used } => BodyOutcome::Done {
+                body,
+                consumed: body_start + used,
+            },
         }
     } else {
         let Ok(content_length) = head.content_length() else {
@@ -166,7 +176,10 @@ pub fn read_body(buf: &[u8], head: &Head, max_body: u64) -> BodyOutcome {
             return BodyOutcome::Incomplete;
         }
         let end = body_start + content_length as usize;
-        BodyOutcome::Done { body: buf[body_start..end].to_vec(), consumed: end }
+        BodyOutcome::Done {
+            body: buf[body_start..end].to_vec(),
+            consumed: end,
+        }
     }
 }
 
@@ -201,9 +214,15 @@ fn decode_chunked(data: &[u8], max_body: u64) -> ChunkedOutcome {
         if size == 0 {
             // Skip optional trailer headers.
             return match data[pos..].windows(4).position(|w| w == b"\r\n\r\n") {
-                Some(p) => ChunkedOutcome::Done { body, used: pos + p + 4 },
+                Some(p) => ChunkedOutcome::Done {
+                    body,
+                    used: pos + p + 4,
+                },
                 None => match data[pos..].windows(2).position(|w| w == b"\r\n") {
-                    Some(p) => ChunkedOutcome::Done { body, used: pos + p + 2 },
+                    Some(p) => ChunkedOutcome::Done {
+                        body,
+                        used: pos + p + 2,
+                    },
                     None => ChunkedOutcome::Incomplete,
                 },
             };
@@ -287,7 +306,11 @@ fn default_error_body(code: u16) -> String {
 }
 
 /// Error response: the custom page from the config if set, else a built-in page.
-pub fn error_response(code: u16, custom_pages: &std::collections::HashMap<u16, std::path::PathBuf>, extra: &[(&str, String)]) -> Vec<u8> {
+pub fn error_response(
+    code: u16,
+    custom_pages: &std::collections::HashMap<u16, std::path::PathBuf>,
+    extra: &[(&str, String)],
+) -> Vec<u8> {
     let body = custom_pages
         .get(&code)
         .and_then(|p| std::fs::read(p).ok())
@@ -315,7 +338,11 @@ pub fn with_headers(response: Vec<u8>, extra: &[(String, String)]) -> Vec<u8> {
     if extra.is_empty() {
         return response;
     }
-    let Some(status_line_end) = response.windows(2).position(|w| w == b"\r\n").map(|p| p + 2) else {
+    let Some(status_line_end) = response
+        .windows(2)
+        .position(|w| w == b"\r\n")
+        .map(|p| p + 2)
+    else {
         return response;
     };
     let mut out = Vec::with_capacity(response.len() + extra.len() * 32);
@@ -331,7 +358,11 @@ pub fn with_headers(response: Vec<u8>, extra: &[(String, String)]) -> Vec<u8> {
 pub fn parse_cookie_header(value: &str) -> Vec<(String, String)> {
     value
         .split(';')
-        .filter_map(|pair| pair.trim().split_once('=').map(|(k, v)| (k.trim().to_string(), v.trim().to_string())))
+        .filter_map(|pair| {
+            pair.trim()
+                .split_once('=')
+                .map(|(k, v)| (k.trim().to_string(), v.trim().to_string()))
+        })
         .collect()
 }
 

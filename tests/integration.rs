@@ -38,7 +38,10 @@ impl TestServer {
             .stderr(Stdio::piped())
             .spawn()
             .expect("failed to start the server binary - did `cargo build` run first?");
-        let server = TestServer { child: Some(child), port };
+        let server = TestServer {
+            child: Some(child),
+            port,
+        };
         server.wait_until_listening();
         server
     }
@@ -51,7 +54,10 @@ impl TestServer {
             }
             std::thread::sleep(Duration::from_millis(30));
         }
-        panic!("server never started listening on 127.0.0.1:{} within 5s", self.port);
+        panic!(
+            "server never started listening on 127.0.0.1:{} within 5s",
+            self.port
+        );
     }
 
     /// Sends raw bytes and reads the raw response. Every response in this
@@ -59,7 +65,9 @@ impl TestServer {
     /// reading to EOF captures exactly one complete response.
     fn raw(&self, request: &[u8]) -> Vec<u8> {
         let mut stream = TcpStream::connect(("127.0.0.1", self.port)).expect("connect failed");
-        stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
         stream.write_all(request).unwrap();
         let mut buf = Vec::new();
         let _ = stream.read_to_end(&mut buf);
@@ -71,7 +79,11 @@ impl TestServer {
     }
 
     fn request(&self, method: &str, path: &str, body: &[u8]) -> Vec<u8> {
-        let mut req = format!("{method} {path} HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\n\r\n", body.len()).into_bytes();
+        let mut req = format!(
+            "{method} {path} HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\n\r\n",
+            body.len()
+        )
+        .into_bytes();
         req.extend_from_slice(body);
         self.raw(&req)
     }
@@ -82,8 +94,13 @@ impl TestServer {
     fn kill_and_collect_output(&mut self) -> (String, String) {
         let mut child = self.child.take().expect("child already taken");
         let _ = child.kill();
-        let output = child.wait_with_output().expect("failed to collect process output");
-        (String::from_utf8_lossy(&output.stdout).into_owned(), String::from_utf8_lossy(&output.stderr).into_owned())
+        let output = child
+            .wait_with_output()
+            .expect("failed to collect process output");
+        (
+            String::from_utf8_lossy(&output.stdout).into_owned(),
+            String::from_utf8_lossy(&output.stderr).into_owned(),
+        )
     }
 }
 
@@ -97,12 +114,21 @@ impl Drop for TestServer {
 }
 
 fn status_line(response: &[u8]) -> String {
-    String::from_utf8_lossy(response).lines().next().unwrap_or("").to_string()
+    String::from_utf8_lossy(response)
+        .lines()
+        .next()
+        .unwrap_or("")
+        .to_string()
 }
 
 fn header(response: &[u8], name: &str) -> Option<String> {
     let text = String::from_utf8_lossy(response);
-    text.lines().find(|l| l.to_ascii_lowercase().starts_with(&format!("{}:", name.to_ascii_lowercase()))).map(|l| l.split_once(':').unwrap().1.trim().to_string())
+    text.lines()
+        .find(|l| {
+            l.to_ascii_lowercase()
+                .starts_with(&format!("{}:", name.to_ascii_lowercase()))
+        })
+        .map(|l| l.split_once(':').unwrap().1.trim().to_string())
 }
 
 fn body_text(response: &[u8]) -> String {
@@ -217,13 +243,21 @@ fn upload_then_download_then_delete_round_trip() {
 
     let fetch = server.get("/uploads/new.txt");
     assert_eq!(status_line(&fetch), "HTTP/1.1 200 OK");
-    assert_eq!(body_text(&fetch), "round trip content", "the uploaded content must come back byte-for-byte");
+    assert_eq!(
+        body_text(&fetch),
+        "round trip content",
+        "the uploaded content must come back byte-for-byte"
+    );
 
     let delete = server.request("DELETE", "/uploads/new.txt", b"");
     assert_eq!(status_line(&delete), "HTTP/1.1 204 No Content");
 
     let gone = server.get("/uploads/new.txt");
-    assert_eq!(status_line(&gone), "HTTP/1.1 404 Not Found", "the file should really be gone after DELETE");
+    assert_eq!(
+        status_line(&gone),
+        "HTTP/1.1 404 Not Found",
+        "the file should really be gone after DELETE"
+    );
 }
 
 #[test]
@@ -278,12 +312,37 @@ fn chunked_body_is_decoded_and_also_enforces_the_limit() {
 /// through an app-execution-alias stub that passes `--version` but is not
 /// a usable file path, which caused this test to silently never start its
 /// server (the CGI route failed config validation) before this fix.
+///
+/// Set the `PYTHON` environment variable to a full interpreter path to
+/// override the search. On Windows, the standard per-user install folder
+/// (`%LOCALAPPDATA%\Programs\Python\Python3xx\python.exe`) is also checked.
 fn find_python() -> Option<String> {
-    let candidates = ["/usr/bin/python3", "/usr/local/bin/python3", r"C:\Users\fatima\AppData\Local\Programs\Python\Python313\python.exe"];
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(p) = std::env::var("PYTHON") {
+        candidates.push(PathBuf::from(p));
+    }
+    candidates.push(PathBuf::from("/usr/bin/python3"));
+    candidates.push(PathBuf::from("/usr/local/bin/python3"));
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        let base = Path::new(&local).join("Programs").join("Python");
+        if let Ok(entries) = std::fs::read_dir(&base) {
+            let mut dirs: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+            dirs.sort();
+            dirs.reverse(); // newest version first
+            candidates.extend(dirs.into_iter().map(|d| d.join("python.exe")));
+        }
+    }
     candidates
         .into_iter()
-        .find(|c| Path::new(c).is_file() && Command::new(c).arg("--version").output().map(|o| o.status.success()).unwrap_or(false))
-        .map(str::to_string)
+        .find(|c| {
+            c.is_file()
+                && Command::new(c)
+                    .arg("--version")
+                    .output()
+                    .map(|o| o.status.success())
+                    .unwrap_or(false)
+        })
+        .map(|c| c.to_string_lossy().into_owned())
 }
 
 #[test]
@@ -312,17 +371,29 @@ server {{
 
     let get_resp = server.get("/cgi/echo.py?x=1");
     assert_eq!(status_line(&get_resp), "HTTP/1.1 200 OK");
-    assert!(body_text(&get_resp).contains("DYNAMIC:GET:x=1:"), "got: {}", body_text(&get_resp));
+    assert!(
+        body_text(&get_resp).contains("DYNAMIC:GET:x=1:"),
+        "got: {}",
+        body_text(&get_resp)
+    );
 
     let post_resp = server.request("POST", "/cgi/echo.py", b"posted body");
     assert_eq!(status_line(&post_resp), "HTTP/1.1 200 OK");
-    assert!(body_text(&post_resp).contains("DYNAMIC:POST::posted body"), "got: {}", body_text(&post_resp));
+    assert!(
+        body_text(&post_resp).contains("DYNAMIC:POST::posted body"),
+        "got: {}",
+        body_text(&post_resp)
+    );
 
     // Same script, but the body arrives chunked: the server decodes it and
     // the script must see the plain, reassembled body.
     let chunked = server.raw(b"POST /cgi/echo.py HTTP/1.1\r\nHost: localhost\r\nTransfer-Encoding: chunked\r\n\r\n6\r\nchunk-\r\n4\r\ned!!\r\n0\r\n\r\n");
     assert_eq!(status_line(&chunked), "HTTP/1.1 200 OK");
-    assert!(body_text(&chunked).contains("DYNAMIC:POST::chunk-ed!!"), "got: {}", body_text(&chunked));
+    assert!(
+        body_text(&chunked).contains("DYNAMIC:POST::chunk-ed!!"),
+        "got: {}",
+        body_text(&chunked)
+    );
 }
 
 fn cgi_config(python: &str) -> String {
@@ -361,8 +432,12 @@ fn a_hanging_cgi_script_gets_504_and_does_not_block_other_clients() {
     // Start the never-ending script in the background...
     let slow = std::thread::spawn(move || {
         let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
-        stream.set_read_timeout(Some(Duration::from_secs(15))).unwrap();
-        stream.write_all(b"GET /cgi/slow.py HTTP/1.1\r\nHost: localhost\r\n\r\n").unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(15)))
+            .unwrap();
+        stream
+            .write_all(b"GET /cgi/slow.py HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .unwrap();
         let mut buf = Vec::new();
         let _ = stream.read_to_end(&mut buf);
         buf
@@ -373,7 +448,11 @@ fn a_hanging_cgi_script_gets_504_and_does_not_block_other_clients() {
     let started = Instant::now();
     let page = server.get("/");
     assert_eq!(status_line(&page), "HTTP/1.1 200 OK");
-    assert!(started.elapsed() < Duration::from_secs(2), "static page took {:?} while a CGI script was running", started.elapsed());
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "static page took {:?} while a CGI script was running",
+        started.elapsed()
+    );
 
     // The hanging script itself is killed and answered with 504.
     let slow_resp = slow.join().unwrap();
@@ -400,17 +479,27 @@ fn large_cgi_output_comes_back_complete() {
 #[test]
 fn conflicting_config_is_reported_and_the_valid_block_still_runs() {
     let config = manifest_dir().join("config.conflict-example.conf");
-    assert!(config.is_file(), "expected config.conflict-example.conf to exist at the repo root");
+    assert!(
+        config.is_file(),
+        "expected config.conflict-example.conf to exist at the repo root"
+    );
 
     // This file's first working server block listens on port 9090 (see the
     // file's own comments). It is not parameterized by {PORT} since it is
     // the project's committed proof file for this exact scenario.
     let mut server = TestServer::start(&config, 9090);
     let resp = server.get("/");
-    assert_eq!(status_line(&resp), "HTTP/1.1 200 OK", "the surviving, valid server block should still answer requests");
+    assert_eq!(
+        status_line(&resp),
+        "HTTP/1.1 200 OK",
+        "the surviving, valid server block should still answer requests"
+    );
 
     let (_stdout, stderr) = server.kill_and_collect_output();
-    assert!(stderr.contains("conflicts"), "expected a conflict error to be printed, got:\n{stderr}");
+    assert!(
+        stderr.contains("conflicts"),
+        "expected a conflict error to be printed, got:\n{stderr}"
+    );
     assert!(
         stderr.contains("rejected, continuing with"),
         "expected confirmation that valid blocks kept running, got:\n{stderr}"

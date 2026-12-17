@@ -45,12 +45,18 @@ fn existing_file_is_200() {
 
 #[test]
 fn missing_file_is_404() {
-    assert_eq!(status_of(&server_with(""), "GET", "/no-such-page.html"), 404);
+    assert_eq!(
+        status_of(&server_with(""), "GET", "/no-such-page.html"),
+        404
+    );
 }
 
 #[test]
 fn deleting_a_missing_file_is_404() {
-    assert_eq!(status_of(&server_with(""), "DELETE", "/uploads/no-such-file.txt"), 404);
+    assert_eq!(
+        status_of(&server_with(""), "DELETE", "/uploads/no-such-file.txt"),
+        404
+    );
 }
 
 #[test]
@@ -74,7 +80,9 @@ fn escaping_the_root_with_dot_dot_is_403() {
 #[test]
 fn redirect_route_answers_301_with_location() {
     let server = server_with("");
-    let Reply::Now(bytes) = dispatch(&server, &request("GET", "/old-page")) else { panic!("expected a redirect") };
+    let Reply::Now(bytes) = dispatch(&server, &request("GET", "/old-page")) else {
+        panic!("expected a redirect")
+    };
     let text = String::from_utf8_lossy(&bytes);
     assert!(text.starts_with("HTTP/1.1 301"));
     assert!(text.contains("\r\nLocation: /\r\n"));
@@ -83,7 +91,9 @@ fn redirect_route_answers_301_with_location() {
 #[test]
 fn request_maps_to_the_right_file_under_the_route_root() {
     let server = server_with("");
-    let (route, _, fs_path) = resolve_target(&server, &request("GET", "/uploads/sample.txt")).ok().unwrap();
+    let (route, _, fs_path) = resolve_target(&server, &request("GET", "/uploads/sample.txt"))
+        .ok()
+        .unwrap();
     assert_eq!(route.path, "/uploads");
     assert_eq!(fs_path, Path::new("www/uploads").join("sample.txt"));
 }
@@ -93,13 +103,20 @@ fn cgi_extension_maps_to_its_interpreter() {
     // The `cgi` directive checks that the interpreter file exists, so
     // use this test binary itself as a stand-in interpreter.
     let fake_interpreter = std::env::current_exe().unwrap();
-    let server = server_with(&format!("route /cgi-bin {{ methods GET POST; root cgi-bin; cgi .py {}; }}", fake_interpreter.display()));
+    let server = server_with(&format!(
+        "route /cgi-bin {{ methods GET POST; root cgi-bin; cgi .py {}; }}",
+        fake_interpreter.display()
+    ));
 
-    let (route, _, script) = resolve_target(&server, &request("GET", "/cgi-bin/hello.py")).ok().unwrap();
+    let (route, _, script) = resolve_target(&server, &request("GET", "/cgi-bin/hello.py"))
+        .ok()
+        .unwrap();
     assert_eq!(cgi_interpreter(route, &script), Some(&fake_interpreter));
 
     // A file without a cgi rule for its extension is not run as CGI.
-    let (route, _, other) = resolve_target(&server, &request("GET", "/cgi-bin/notes.txt")).ok().unwrap();
+    let (route, _, other) = resolve_target(&server, &request("GET", "/cgi-bin/notes.txt"))
+        .ok()
+        .unwrap();
     assert_eq!(cgi_interpreter(route, &other), None);
 }
 

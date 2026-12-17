@@ -67,13 +67,20 @@ pub fn run(config: Config) -> std::io::Result<()> {
             Ok(listener) => {
                 listener.set_nonblocking(true)?;
                 println!("listening on http://{host}:{port}");
-                listenings.push(Listening { listener, host, port });
+                listenings.push(Listening {
+                    listener,
+                    host,
+                    port,
+                });
             }
             Err(e) => eprintln!("could not listen on {host}:{port}: {e}"),
         }
     }
     if listenings.is_empty() {
-        return Err(std::io::Error::new(std::io::ErrorKind::AddrInUse, "no listener could be started"));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AddrInUse,
+            "no listener could be started",
+        ));
     }
 
     let mut listeners: Vec<TcpListener> = Vec::with_capacity(listenings.len());
@@ -86,7 +93,11 @@ pub fn run(config: Config) -> std::io::Result<()> {
     let mut sessions = SessionStore::new();
 
     loop {
-        let tick = if clients.values().any(|c| c.phase == Phase::RunningCgi) { CGI_POLL_INTERVAL } else { POLL_TICK };
+        let tick = if clients.values().any(|c| c.phase == Phase::RunningCgi) {
+            CGI_POLL_INTERVAL
+        } else {
+            POLL_TICK
+        };
         let ready = match poller.wait(&listeners, &clients, tick) {
             Ok(v) => v,
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
@@ -153,7 +164,9 @@ pub fn run(config: Config) -> std::io::Result<()> {
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
                 Err(e) => {
-                    if e.kind() != std::io::ErrorKind::ConnectionReset && e.kind() != std::io::ErrorKind::ConnectionAborted {
+                    if e.kind() != std::io::ErrorKind::ConnectionReset
+                        && e.kind() != std::io::ErrorKind::ConnectionAborted
+                    {
                         eprintln!("{}: connection error: {e}", c.peer);
                     }
                     remove.push(key);
@@ -170,7 +183,9 @@ pub fn run(config: Config) -> std::io::Result<()> {
                 continue;
             };
             // Taking the job out drops it: kills the script if still running, deletes temp files.
-            let Some(pending) = c.cgi.take() else { continue };
+            let Some(pending) = c.cgi.take() else {
+                continue;
+            };
             let response = http::with_headers(response, &pending.extra_headers);
             log_response(c.peer, &pending.request_line, &response);
             finish_with(c, response);
@@ -192,7 +207,10 @@ pub fn run(config: Config) -> std::io::Result<()> {
                 c.phase = Phase::Writing;
                 c.deadline = now + TIMEOUT_WRITE_GRACE;
                 if let Err(e) = poller.set_phase(key, &c.stream, Phase::Writing) {
-                    eprintln!("{}: could not switch timed-out client to writing: {e}", c.peer);
+                    eprintln!(
+                        "{}: could not switch timed-out client to writing: {e}",
+                        c.peer
+                    );
                     remove.push(key);
                 }
             } else {
@@ -231,7 +249,11 @@ fn log_response(peer: SocketAddr, request_line: &str, response: &[u8]) {
     println!("{peer} \"{request_line}\" -> {status_line}");
 }
 
-fn read_one(c: &mut Client, config: &Config, sessions: &mut SessionStore) -> std::io::Result<Action> {
+fn read_one(
+    c: &mut Client,
+    config: &Config,
+    sessions: &mut SessionStore,
+) -> std::io::Result<Action> {
     let mut buf = [0u8; 8192];
     match c.stream.read(&mut buf) {
         Ok(0) => Ok(Action::Done),
@@ -255,7 +277,9 @@ fn read_one(c: &mut Client, config: &Config, sessions: &mut SessionStore) -> std
 
             let head = c.head.as_ref().unwrap();
             let server = config.resolve(c.listen_host, c.listen_port, head.host());
-            let max_body = server.map(|s| s.client_max_body_size).unwrap_or(FALLBACK_MAX_BODY);
+            let max_body = server
+                .map(|s| s.client_max_body_size)
+                .unwrap_or(FALLBACK_MAX_BODY);
             let error_pages = server.map(|s| s.error_pages.clone()).unwrap_or_default();
 
             match http::read_body(&c.input, head, max_body) {
@@ -284,10 +308,18 @@ fn read_one(c: &mut Client, config: &Config, sessions: &mut SessionStore) -> std
                     let claimed_session = request
                         .header("Cookie")
                         .map(http::parse_cookie_header)
-                        .and_then(|pairs| pairs.into_iter().find(|(k, _)| k == session::COOKIE_NAME).map(|(_, v)| v));
-                    let (session_id, hits, is_new_session) = sessions.touch(claimed_session.as_deref());
+                        .and_then(|pairs| {
+                            pairs
+                                .into_iter()
+                                .find(|(k, _)| k == session::COOKIE_NAME)
+                                .map(|(_, v)| v)
+                        });
+                    let (session_id, hits, is_new_session) =
+                        sessions.touch(claimed_session.as_deref());
 
-                    let reply = if request.path == "/whoami" && request.method.eq_ignore_ascii_case("GET") {
+                    let reply = if request.path == "/whoami"
+                        && request.method.eq_ignore_ascii_case("GET")
+                    {
                         Reply::Now(session_info_page(&session_id, hits))
                     } else {
                         match server {
@@ -311,7 +343,8 @@ fn read_one(c: &mut Client, config: &Config, sessions: &mut SessionStore) -> std
                             ),
                         ));
                     }
-                    let request_line = format!("{} {} {}", request.method, request.target, request.version);
+                    let request_line =
+                        format!("{} {} {}", request.method, request.target, request.version);
                     match reply {
                         Reply::Now(response) => {
                             let response = http::with_headers(response, &extra_headers);
@@ -320,7 +353,11 @@ fn read_one(c: &mut Client, config: &Config, sessions: &mut SessionStore) -> std
                             Ok(Action::SwitchTo(Phase::Writing))
                         }
                         Reply::Cgi(job) => {
-                            c.cgi = Some(PendingCgi { job, extra_headers, request_line });
+                            c.cgi = Some(PendingCgi {
+                                job,
+                                extra_headers,
+                                request_line,
+                            });
                             c.phase = Phase::RunningCgi;
                             Ok(Action::SwitchTo(Phase::RunningCgi))
                         }
@@ -377,7 +414,10 @@ fn dispatch(server: &ServerConfig, request: &Request) -> Reply {
 
 /// Finds the route and the file on disk. Err = answer right away
 /// (404 no route, 405 method not allowed, redirect, 403 for `..`).
-fn resolve_target<'a>(server: &'a ServerConfig, request: &Request) -> Result<(&'a RouteConfig, Method, PathBuf), Vec<u8>> {
+fn resolve_target<'a>(
+    server: &'a ServerConfig,
+    request: &Request,
+) -> Result<(&'a RouteConfig, Method, PathBuf), Vec<u8>> {
     let Some(route) = server.match_route(&request.path) else {
         return Err(http::error_response(404, &server.error_pages, &[]));
     };
@@ -390,7 +430,12 @@ fn resolve_target<'a>(server: &'a ServerConfig, request: &Request) -> Result<(&'
     }
 
     if let Some((code, target)) = &route.redirect {
-        return Err(http::response(*code, "text/html; charset=utf-8", b"", &[("Location", target.clone())]));
+        return Err(http::response(
+            *code,
+            "text/html; charset=utf-8",
+            b"",
+            &[("Location", target.clone())],
+        ));
     }
 
     let Some(root) = &route.root else {
@@ -399,7 +444,10 @@ fn resolve_target<'a>(server: &'a ServerConfig, request: &Request) -> Result<(&'
 
     let rel = request.path[route.path.len()..].trim_start_matches('/');
     let rel_path = Path::new(rel);
-    if rel_path.components().any(|c| !matches!(c, Component::Normal(_) | Component::CurDir)) {
+    if rel_path
+        .components()
+        .any(|c| !matches!(c, Component::Normal(_) | Component::CurDir))
+    {
         return Err(http::error_response(403, &server.error_pages, &[]));
     }
     Ok((route, method, root.join(rel_path)))
@@ -427,11 +475,21 @@ fn session_info_page(session_id: &str, hits: u64) -> Vec<u8> {
 }
 
 fn method_not_allowed(route: &RouteConfig, server: &ServerConfig) -> Vec<u8> {
-    let allow = route.methods.iter().map(|m| m.to_string()).collect::<Vec<_>>().join(", ");
+    let allow = route
+        .methods
+        .iter()
+        .map(|m| m.to_string())
+        .collect::<Vec<_>>()
+        .join(", ");
     http::error_response(405, &server.error_pages, &[("Allow", allow)])
 }
 
-fn serve_get(fs_path: &Path, route: &RouteConfig, server: &ServerConfig, request_path: &str) -> Vec<u8> {
+fn serve_get(
+    fs_path: &Path,
+    route: &RouteConfig,
+    server: &ServerConfig,
+    request_path: &str,
+) -> Vec<u8> {
     let target = if fs_path.is_dir() {
         let index_name = route.index.as_deref().unwrap_or("index.html");
         let candidate = fs_path.join(index_name);
@@ -448,8 +506,12 @@ fn serve_get(fs_path: &Path, route: &RouteConfig, server: &ServerConfig, request
 
     match std::fs::read(&target) {
         Ok(data) => http::response(200, http::content_type(&target), &data, &[]),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => http::error_response(404, &server.error_pages, &[]),
-        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => http::error_response(403, &server.error_pages, &[]),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            http::error_response(404, &server.error_pages, &[])
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+            http::error_response(403, &server.error_pages, &[])
+        }
         Err(_) => http::error_response(500, &server.error_pages, &[]),
     }
 }
@@ -464,8 +526,15 @@ fn serve_post(fs_path: &Path, request: &Request, server: &ServerConfig) -> Vec<u
         return http::error_response(500, &server.error_pages, &[]);
     }
     match std::fs::write(fs_path, &request.body) {
-        Ok(()) => http::response(201, "text/plain; charset=utf-8", b"Created", &[("Location", request.path.clone())]),
-        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => http::error_response(403, &server.error_pages, &[]),
+        Ok(()) => http::response(
+            201,
+            "text/plain; charset=utf-8",
+            b"Created",
+            &[("Location", request.path.clone())],
+        ),
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+            http::error_response(403, &server.error_pages, &[])
+        }
         Err(_) => http::error_response(500, &server.error_pages, &[]),
     }
 }
@@ -479,7 +548,9 @@ fn serve_delete(fs_path: &Path, server: &ServerConfig) -> Vec<u8> {
     }
     match std::fs::remove_file(fs_path) {
         Ok(()) => http::response(204, "text/plain; charset=utf-8", b"", &[]),
-        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => http::error_response(403, &server.error_pages, &[]),
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+            http::error_response(403, &server.error_pages, &[])
+        }
         Err(_) => http::error_response(500, &server.error_pages, &[]),
     }
 }
@@ -495,14 +566,20 @@ fn list_directory(path: &Path, request_path: &str) -> Vec<u8> {
             rd.filter_map(|e| e.ok())
                 .map(|e| {
                     let name = e.file_name().to_string_lossy().into_owned();
-                    if e.path().is_dir() { format!("{name}/") } else { name }
+                    if e.path().is_dir() {
+                        format!("{name}/")
+                    } else {
+                        name
+                    }
                 })
                 .collect()
         })
         .unwrap_or_default();
     entries.sort();
 
-    let mut html = format!("<!doctype html><html><head><title>Index of {base}</title></head><body><h1>Index of {base}</h1><ul>");
+    let mut html = format!(
+        "<!doctype html><html><head><title>Index of {base}</title></head><body><h1>Index of {base}</h1><ul>"
+    );
     html.push_str("<li><a href=\"../\">../</a></li>");
     for entry in entries {
         html.push_str(&format!("<li><a href=\"{entry}\">{entry}</a></li>"));
@@ -530,7 +607,9 @@ impl CgiJob {
                 Err(_) => http::error_response(500, &self.error_pages, &[]),
             }),
             Ok(Some(_failed)) => Some(http::error_response(500, &self.error_pages, &[])),
-            Ok(None) if Instant::now() >= self.deadline => Some(http::error_response(504, &self.error_pages, &[])),
+            Ok(None) if Instant::now() >= self.deadline => {
+                Some(http::error_response(504, &self.error_pages, &[]))
+            }
             Ok(None) => None,
             Err(_) => Some(http::error_response(500, &self.error_pages, &[])),
         }
@@ -548,7 +627,13 @@ impl Drop for CgiJob {
 }
 
 /// Starts the script and returns right away. Err = 500 (could not start).
-fn start_cgi(interpreter: &Path, script: &Path, method: Method, request: &Request, server: &ServerConfig) -> Result<CgiJob, Vec<u8>> {
+fn start_cgi(
+    interpreter: &Path,
+    script: &Path,
+    method: Method,
+    request: &Request,
+    server: &ServerConfig,
+) -> Result<CgiJob, Vec<u8>> {
     use std::process::{Command, Stdio};
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT_ID: AtomicU64 = AtomicU64::new(0);
@@ -628,17 +713,24 @@ fn parse_cgi_output(raw: &[u8]) -> Vec<u8> {
     let mut content_type = "text/html; charset=utf-8".to_string();
     let mut extra: Vec<(String, String)> = Vec::new();
     for line in header_text.lines() {
-        let Some((k, v)) = line.split_once(':') else { continue };
+        let Some((k, v)) = line.split_once(':') else {
+            continue;
+        };
         let (k, v) = (k.trim(), v.trim());
         if k.eq_ignore_ascii_case("Status") {
-            status = v.split_whitespace().next().and_then(|s| s.parse().ok()).unwrap_or(200);
+            status = v
+                .split_whitespace()
+                .next()
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(200);
         } else if k.eq_ignore_ascii_case("Content-Type") {
             content_type = v.to_string();
         } else {
             extra.push((k.to_string(), v.to_string()));
         }
     }
-    let extra_ref: Vec<(&str, String)> = extra.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
+    let extra_ref: Vec<(&str, String)> =
+        extra.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
     http::response(status, &content_type, body, &extra_ref)
 }
 

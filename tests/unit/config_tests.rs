@@ -43,7 +43,11 @@ fn two_default_servers_on_same_host_port_conflict() {
     let text = "server {\n listen 9090;\n route / { root www; }\n}\n\
                  server {\n listen 9090;\n route / { root www_vhost; }\n}\n";
     let (cfg, errors) = parse(text);
-    assert_eq!(cfg.servers.len(), 1, "the second, conflicting block must be rejected");
+    assert_eq!(
+        cfg.servers.len(),
+        1,
+        "the second, conflicting block must be rejected"
+    );
     assert_eq!(errors.len(), 1);
     assert!(errors[0].message.contains("conflicts"));
 }
@@ -79,7 +83,8 @@ fn invalid_root_path_is_rejected() {
 
 #[test]
 fn invalid_error_page_path_is_rejected() {
-    let text = "server {\n listen 8080;\n error_page 404 no/such/file.html;\n route / { root www; }\n}\n";
+    let text =
+        "server {\n listen 8080;\n error_page 404 no/such/file.html;\n route / { root www; }\n}\n";
     let (cfg, errors) = parse(text);
     assert_eq!(cfg.servers.len(), 0);
     assert!(errors[0].message.contains("error page path"));
@@ -95,7 +100,8 @@ fn body_size_zero_is_out_of_bounds() {
 
 #[test]
 fn body_size_absurdly_large_is_out_of_bounds() {
-    let text = "server {\n listen 8080;\n client_max_body_size 999999999999;\n route / { root www; }\n}\n";
+    let text =
+        "server {\n listen 8080;\n client_max_body_size 999999999999;\n route / { root www; }\n}\n";
     let (cfg, errors) = parse(text);
     assert_eq!(cfg.servers.len(), 0);
     assert!(errors[0].message.contains("out of bounds"));
@@ -114,7 +120,11 @@ fn route_without_root_or_redirect_is_rejected() {
     let text = "server {\n listen 8080;\n route /x { methods GET; }\n}\n";
     let (cfg, errors) = parse(text);
     assert_eq!(cfg.servers.len(), 0);
-    assert!(errors[0].message.contains("needs either a 'root' or a 'redirect'"));
+    assert!(
+        errors[0]
+            .message
+            .contains("needs either a 'root' or a 'redirect'")
+    );
 }
 
 #[test]
@@ -123,7 +133,10 @@ fn route_matching_picks_longest_prefix() {
     let (cfg, errors) = parse(text);
     assert!(errors.is_empty(), "unexpected errors: {errors:?}");
     let server = &cfg.servers[0];
-    assert_eq!(server.match_route("/gallery/pic.png").unwrap().path, "/gallery");
+    assert_eq!(
+        server.match_route("/gallery/pic.png").unwrap().path,
+        "/gallery"
+    );
     assert_eq!(server.match_route("/other.html").unwrap().path, "/");
     assert_eq!(server.match_route("/galleryx").unwrap().path, "/");
 }
@@ -140,7 +153,8 @@ fn route_methods_default_to_get_only() {
 
 #[test]
 fn route_methods_respect_configured_list() {
-    let text = "server {\n listen 8080;\n route /uploads { methods GET POST DELETE; root www; }\n}\n";
+    let text =
+        "server {\n listen 8080;\n route /uploads { methods GET POST DELETE; root www; }\n}\n";
     let (cfg, _) = parse(text);
     let route = &cfg.servers[0].routes[0];
     assert!(route.allows(Method::Get));
@@ -156,7 +170,13 @@ fn resolve_falls_back_to_first_server_as_default() {
     assert!(errors.is_empty(), "unexpected errors: {errors:?}");
     let host: IpAddr = "0.0.0.0".parse().unwrap();
     // Exact server_name match picks the right block.
-    assert_eq!(cfg.resolve(host, 8080, "b.test").unwrap().routes[0].root, Some(PathBuf::from("www_vhost")));
+    assert_eq!(
+        cfg.resolve(host, 8080, "b.test").unwrap().routes[0].root,
+        Some(PathBuf::from("www_vhost"))
+    );
     // Unknown Host falls back to the first-registered ("default") block.
-    assert_eq!(cfg.resolve(host, 8080, "unknown.test").unwrap().routes[0].root, Some(PathBuf::from("www")));
+    assert_eq!(
+        cfg.resolve(host, 8080, "unknown.test").unwrap().routes[0].root,
+        Some(PathBuf::from("www"))
+    );
 }
