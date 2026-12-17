@@ -1,0 +1,2 @@
+A second placeholder file in the gallery directory, used to demonstrate
+directory listing (autoindex on) showing more than one entry.

@@ -1,0 +1,13 @@
+[package]
+name = "localhost-server"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+
+# epoll (and friends) are not wrapped by the Rust standard library, so on
+# Linux we call them as raw C functions through the libc crate. This crate
+# only provides function/struct *declarations* - it is not a server
+# framework like tokio or nix, so it stays within the project rules.
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"

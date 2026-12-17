@@ -1,0 +1,4 @@
+This file exists so you have something to GET and DELETE immediately
+without uploading anything first. Try:
+  curl.exe -i http://127.0.0.1:8080/uploads/sample.txt
+  curl.exe -i -X DELETE http://127.0.0.1:8080/uploads/sample.txt

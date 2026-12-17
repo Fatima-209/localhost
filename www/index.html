@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Localhost</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 860px; margin: 2rem auto; padding: 0 1rem; color: #222; line-height: 1.5; }
+  h1 { margin-bottom: 0; }
+  h2 { margin-top: 2rem; border-bottom: 1px solid #ddd; padding-bottom: .25rem; font-size: 1.15rem; }
+  table { border-collapse: collapse; width: 100%; }
+  td { padding: .4rem .5rem; border-bottom: 1px solid #eee; vertical-align: top; }
+  td:last-child { color: #666; white-space: nowrap; }
+  button { font: inherit; padding: .3rem .8rem; cursor: pointer; }
+  input[type=text] { font: inherit; padding: .25rem .4rem; width: 14rem; }
+  code { background: #f3f3f3; padding: 0 .25rem; border-radius: 3px; }
+  #result { background: #111; color: #eee; padding: 1rem; border-radius: 6px; white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: .9rem; min-height: 3rem; }
+  .note { color: #666; font-size: .9rem; }
+</style>
+</head>
+<body>
+
+<h1>It works!</h1>
+<p>Served by the Localhost Rust server.</p>
+<p class="note">Audit demo page. Links open a page. Buttons send a request and show the response in the black box at the bottom. Press F12, then open the Network tab, to see every request.</p>
+
+<h2>1. GET: pages, errors, listing, redirect</h2>
+<table>
+  <tr><td><a href="/">Home page</a></td><td>200</td></tr>
+  <tr><td><a href="/missing">A page that doesn't exist</a></td><td>404, custom page</td></tr>
+  <tr><td><a href="/gallery/">Folder with listing on</a> (<code>autoindex on</code>)</td><td>200, file list</td></tr>
+  <tr><td><a href="/uploads/">Uploads folder</a></td><td>200, file list</td></tr>
+  <tr><td><a href="/old-page">Old page</a> (lands back on home, see F12)</td><td>301 to /</td></tr>
+  <tr><td><button onclick="send('GET', '/missing')">Show 404 headers</button></td><td>404</td></tr>
+</table>
+
+<h2>2. Upload, download, delete</h2>
+<p>File name: <code>/uploads/</code><input type="text" id="name" value="test.txt"></p>
+<p>Content: <input type="text" id="content" value="hello"></p>
+<table>
+  <tr><td><button onclick="send('POST', upPath(), val('content'))">1. Upload (POST)</button></td><td>201 Created</td></tr>
+  <tr><td><button onclick="send('GET', upPath())">2. Download (GET)</button></td><td>200, shows the content</td></tr>
+  <tr><td><button onclick="send('DELETE', upPath())">3. Delete (DELETE)</button></td><td>204 No Content</td></tr>
+  <tr><td><button onclick="send('GET', upPath())">4. Download again</button></td><td>404, it's gone</td></tr>
+</table>
+<p>Upload a real file (e.g. an image): <input type="file" id="file"> <button onclick="uploadFile()">Upload file</button></p>
+<p class="note">After uploading, open the link that appears in the black box. The image shows unchanged, so the bytes arrived intact.</p>
+
+<h2>3. Requests the server refuses</h2>
+<table>
+  <tr><td><button onclick="send('DELETE', '/')">DELETE on <code>/</code></button></td><td>405 + Allow header</td></tr>
+  <tr><td><button onclick="send('DELETE', '/gallery/picture-one.txt')">DELETE in <code>/gallery</code> (GET only)</button></td><td>405</td></tr>
+  <tr><td><button onclick="send('POST', '/', 'x')">POST to <code>/</code> (a folder)</button></td><td>403</td></tr>
+</table>
+
+<h2>4. Cookies and sessions</h2>
+<table>
+  <tr><td><a href="/whoami">/whoami</a>: refresh it and the count goes up</td><td>count 1, 2, 3…</td></tr>
+  <tr><td><button onclick="send('GET', '/whoami')">Show Set-Cookie header</button></td><td>Set-Cookie on first visit only</td></tr>
+</table>
+<p class="note">Open /whoami in a private window to get a new session that starts at 1.</p>
+
+<h2>5. CGI (port 8081, works on Linux only)</h2>
+<table>
+  <tr><td><a href="http://127.0.0.1:8081/cgi-bin/hello.py?x=1">hello.py?x=1</a></td><td>200, Hello from CGI</td></tr>
+  <tr><td>
+    <form method="post" action="http://127.0.0.1:8081/cgi-bin/hello.py" style="margin:0">
+      <input type="text" name="msg" value="abc"> <button>POST to hello.py</button>
+    </form>
+  </td><td>Body received</td></tr>
+  <tr><td><a href="http://127.0.0.1:8081/cgi-bin/slow.py">slow.py</a> (takes 5 s)</td><td>504</td></tr>
+  <tr><td><a href="http://127.0.0.1:8081/cgi-bin/broken.py">broken.py</a></td><td>500</td></tr>
+</table>
+
+<h2>Response</h2>
+<div id="result">Click a button above.</div>
+
+<h2>Show these in the terminal (a browser can't send them)</h2>
+<table>
+  <tr><td>Lowercase method</td><td><code>curl -i -X "get" http://127.0.0.1:8080/</code></td></tr>
+  <tr><td>Virtual host</td><td><code>curl -i --resolve test.com:8080:127.0.0.1 http://test.com:8080/</code></td></tr>
+  <tr><td>Chunked body</td><td><code>curl -i -H "Transfer-Encoding: chunked" --data "abc" http://127.0.0.1:8081/cgi-bin/hello.py</code></td></tr>
+  <tr><td>Body too big</td><td>set <code>client_max_body_size 10;</code>, restart, POST more than 10 bytes → 413</td></tr>
+  <tr><td>Bad config</td><td><code>cargo run -- config.conflict-example.conf</code></td></tr>
+</table>
+
+<script>
+  const out = document.getElementById('result');
+  const val = id => document.getElementById(id).value;
+  const upPath = () => '/uploads/' + val('name');
+
+  async function send(method, path, body) {
+    out.textContent = method + ' ' + path + ' …';
+    try {
+      const res = await fetch(path, { method, body, cache: 'no-store', redirect: 'manual' });
+      let text = method + ' ' + path + '\n\n';
+      text += 'HTTP ' + res.status + ' ' + res.statusText + '\n';
+      res.headers.forEach((v, k) => { text += k + ': ' + v + '\n'; });
+      const b = await res.text();
+      text += '\n' + (b.length > 1500 ? b.slice(0, 1500) + '\n…' : b);
+      out.textContent = text;
+    } catch (e) {
+      out.textContent = method + ' ' + path + '\n\nRequest failed: ' + e.message;
+    }
+  }
+
+  async function uploadFile() {
+    const f = document.getElementById('file').files[0];
+    if (!f) { out.textContent = 'Choose a file first.'; return; }
+    const path = '/uploads/' + f.name;
+    await send('POST', path, f);
+    const pre = document.createTextNode('\nUploaded ' + f.size + ' bytes. Open it: ');
+    const a = document.createElement('a');
+    a.href = path; a.textContent = path; a.target = '_blank'; a.style.color = '#8cf';
+    out.append(pre, a);
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,2 @@
+This stands in for a real image file. It exists so /gallery has something
+to list when autoindex (directory listing) is turned on for this route.
